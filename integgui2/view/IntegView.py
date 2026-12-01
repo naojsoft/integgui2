@@ -126,9 +126,13 @@ class IntegView(GwMain.GwMain, Widgets.Application):
         # Add workspaces
         self.ojws = self.ds.addws('ul', 'obsjrn', "Upper Left Workspace")
         self.oiws = self.ds.addws('ur', 'obsinfo', "Upper Right Workspace")
-        #self.umws = self.ds.addws('um', 'umws', "Upper Middle Workspace")
-        self.lmws = self.ds.addws('lm', 'lmws', "Lower Middle Workspace")
-        self.lws = self.ds.addws('ll', 'launchers', "Lower Left Workspace")
+        # pages can be dragged between these three workspaces
+        self.umws = self.ds.addws('um', 'umws', "Upper Middle Workspace",
+                                  movable=True, group=1)
+        self.lmws = self.ds.addws('lm', 'lmws', "Lower Middle Workspace",
+                                  movable=True, group=1)
+        self.lws = self.ds.addws('ll', 'launchers', "Lower Left Workspace",
+                                 movable=True, group=1)
         self.exws = self.ds.addws('lr', 'executor', "Lower Right Workspace")
 
         # Populate "Observation Journal" ws

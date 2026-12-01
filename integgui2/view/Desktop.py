@@ -27,7 +27,10 @@ class Desktop:
 
         ul = w_dict['ul']
         ll = w_dict['ll']
-        #um = w_dict['um']
+        um = w_dict['um']
+        # starts collapsed: let it be dragged closed again, whatever
+        # minimum width its pages ask for
+        self.w.ulh.set_minimum_size(um, 0)
         lm = w_dict['lm']
         ur = w_dict['ur']
         lr = w_dict['lr']
@@ -46,12 +49,12 @@ class Desktop:
                               pane=self.pane.ulh, idx=0),
             'lm': Bunch.Bunch(frame=lm,
                               pane=self.pane.llh, idx=1),
-            #'um': Bunch.Bunch(frame=um,
-            #                  pane=self.pane.ulh, idx=1),
+            'um': Bunch.Bunch(frame=um,
+                              pane=self.pane.ulh, idx=1),
             'lr': Bunch.Bunch(frame=lr,
                               pane=self.pane.llh, idx=2),
             'ur': Bunch.Bunch(frame=ur,
-                              pane=self.pane.ulh, idx=1),
+                              pane=self.pane.ulh, idx=2),
         }
 
         self.ws = {}
@@ -103,14 +106,18 @@ class Desktop:
             bnch = self.ws[name]
             self._restore_pane(bnch.loc)
 
-    def addws(self, loc, name, title):
+    def addws(self, loc, name, title, movable=False, group=0):
+        """Add a workspace at location `loc`.  If `movable`, its pages can
+        be dragged to the other movable workspaces of the same `group`.
+        """
         with self.lock:
             if name in self.ws:
                 raise Exception("A workspace with name '%s' already exists!" % name)
 
             frame = self.get_wsframe(loc)
 
-            ws = Workspace.Workspace(frame, name, title)
+            ws = Workspace.Workspace(frame, name, title, movable=movable,
+                                     group=group)
             # Some attributes we force on our children
             ws.logger = self.logger
             ws.parent = self

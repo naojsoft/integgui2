@@ -15,7 +15,7 @@ drag_src = None
 
 class Workspace:
 
-    def __init__(self, frame, name, title):
+    def __init__(self, frame, name, title, movable=False, group=0):
 
         self.frame = frame
         self.name = name
@@ -32,10 +32,15 @@ class Workspace:
         # Mutex
         self.lock = threading.RLock()
 
+        # pages can be dragged to the other movable workspaces of the
+        # same group
         nb = Widgets.TabWidget(tabpos='top', reorderable=True,
-                               detachable=False, group=1)
+                               movable=movable, detachable=False,
+                               group=group)
+        nb.extdata.workspace = self
+        # NOTE: 'page-move' is fired on the workspace a page was dragged
+        # to; it tells the one the page came from
         nb.add_callback("page-move", self._page_added)
-        nb.add_callback("page-detach", self._page_removed)
         nb.add_callback("page-switch", self._page_switched)
         self.nb = nb
         frame.add_widget(self.nb, stretch=1)
@@ -244,19 +249,30 @@ class Workspace:
     # DRAG AND DROP TABS
 
     def _page_added(self, nb, src_nb, child):
+        # a page was dragged here from the workspace of `src_nb`
         page_num = self.nb.index_of(child)
         self.logger.debug("page added %d" % page_num)
+        src_ws = src_nb.extdata.get('workspace', None)
+        if src_ws is not None and src_ws is not self:
+            src_ws._page_removed(src_nb, child)
         with self.lock:
             if child not in self.pages_w:
                 pageobj = child.ig_page
+                if pageobj.name in self.pages:
+                    # keep page names unique within a workspace
+                    name = self.makename(pageobj.name)
+                    self.logger.warning("page '%s' renamed '%s' on moving "
+                                        "to workspace '%s'" % (
+                                            pageobj.name, name, self.name))
+                    pageobj.name = name
                 self.pages[pageobj.name] = pageobj
                 self.pages_w[child] = pageobj
                 pageobj.parent = self
-                #self.nb.set_tab_label_text(child, pageobj.title)
 
             return True
 
     def _page_removed(self, nb, child):
+        # a page was dragged from here to another workspace
         self.logger.debug("page removed %s" % str(child))
         with self.lock:
             try:
