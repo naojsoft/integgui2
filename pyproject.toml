@@ -14,7 +14,7 @@ authors = [
 requires-python = ">=3.11"
 dependencies = [
     "pyyaml>=5.3.1",
-    "ginga>=7.3.0",
+    "ginga>=7.7.0",
 ]
 dynamic = ["version"]
 
