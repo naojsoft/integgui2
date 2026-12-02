@@ -10,7 +10,11 @@ from gi.repository import Gtk
 from gi.repository import Gdk
 from gi.repository import GObject
 from gi.repository import GdkPixbuf
-gi.require_version('GtkSource', '3.0')
+try:
+    # GtkSource 4 is the GTK3 version available from conda-forge
+    gi.require_version('GtkSource', '4')
+except ValueError:
+    gi.require_version('GtkSource', '3.0')
 from gi.repository import GtkSource
 
 import oscript.parse.ope as ope

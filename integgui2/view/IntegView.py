@@ -171,7 +171,10 @@ class IntegView(GwMain.GwMain, Widgets.Application):
         self.oiws.select('obsinfo')
 
         # Populate "Command Executors" ws
-        self.add_terminal(self.exws)
+        if TerminalPage is not None:
+            self.add_terminal(self.exws)
+        else:
+            self.logger.warning("Vte not available; terminal page disabled")
         self.new_source('command', self.exws, title='Commands')
 
         self.add_dialogs()
@@ -443,11 +446,12 @@ class IntegView(GwMain.GwMain, Widgets.Application):
 
         # end of New->Source
 
-        item = Gtk.MenuItem(label="Terminal page")
-        newmenu.append(item)
-        item.connect_object ("activate", lambda w: self.add_terminal(ws.executers),
-                             "file.New terminal")
-        item.show()
+        if TerminalPage is not None:
+            item = Gtk.MenuItem(label="Terminal page")
+            newmenu.append(item)
+            item.connect_object ("activate", lambda w: self.add_terminal(ws.executers),
+                                 "file.New terminal")
+            item.show()
 
         _get_ws(ws, 'queues', where)
 
@@ -589,6 +593,9 @@ class IntegView(GwMain.GwMain, Widgets.Application):
                             filename=filename)
 
     def add_terminal(self, workspace):
+        if TerminalPage is None:
+            self.popup_error("Cannot start terminal: Vte is not installed")
+            return None
         try:
             os.chdir(os.path.join(os.environ['HOME'], 'Procedure'))
             #os.chdir(os.environ['HOME'])

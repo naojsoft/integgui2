@@ -1,0 +1,72 @@
+##################################
+## Run IntegGUI2 (GTK3 version): ##
+##################################
+# conda env create -f integgui2_gtk_conda_environment.yaml
+# conda activate integgui3
+# gdk-pixbuf-query-loaders --update-cache
+# gtk-update-icon-cache $CONDA_PREFIX/share/icons/Adwaita/
+# cd /path/to/Gen2 && pip install --no-build-isolation .    (see note 6)
+# integgui2 --loglevel=20 --log=path/to/integgui2.log
+##################################
+##           Notes:             ##
+##################################
+# 1. Nothing is compiled; all GTK libraries and their GObject
+#    introspection typelibs come from conda-forge.
+# 2. conda-forge has no gtksourceview3.  gtksourceview4 is the GTK3
+#    version and provides the same API integgui uses, but the code must
+#    request GtkSource 4 (see integgui2/view/OpePage.py).
+# 3. There is no GTK3 Vte (Vte 2.91) on conda-forge; its vte package is
+#    GTK4-only.  The terminal page is therefore unavailable, and the code
+#    must tolerate Vte being missing (see integgui2/view/pages.py).
+# 4. XDG_DATA_DIRS must include $CONDA_PREFIX/share so GTK can find its
+#    schemas, icon themes and gtksourceview language files.  Activating
+#    the env sets it automatically; if integgui2 is launched without
+#    activating the env, set it explicitly first:
+#    export XDG_DATA_DIRS=$CONDA_PREFIX/share:$XDG_DATA_DIRS
+# 5. The Gen2 packages (g2cam, g2client, oscript) and integgui2 itself are
+#    installed from GitHub by pip.  To work on a local checkout instead,
+#    remove its line below and run "pip install -e ." in the checkout.
+# 6. Gen2 is not on GitHub, so install it by hand from its source tree
+#    after creating the env.  Its build needs rpckit and g2base already
+#    installed (both come from the pip section below), hence
+#    --no-build-isolation.
+name: integgui3
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  # GTK3 and introspection bindings
+  - gtk3
+  - gtksourceview4
+  - pygobject
+  - pycairo
+  - gdk-pixbuf
+  - librsvg
+  # Pinned: newer Adwaita releases dropped the full-color legacy icons
+  # that GTK3 applications rely on.
+  - adwaita-icon-theme==41.0
+  # Python dependencies of integgui2 and the Gen2 packages
+  - ginga
+  - numpy
+  - pyyaml
+  - ply
+  - pymongo
+  - redis-py
+  - msgpack-python
+  - msgpack-numpy
+  - pymysql
+  - python-dateutil
+  - requests
+  - astroquery
+  - pyslalib
+  # needed to build Gen2 with --no-build-isolation
+  - setuptools>=83
+  - setuptools_scm
+  - wheel
+  - pip:
+    - git+https://github.com/naojsoft/g2cam.git        # provides g2base
+    - git+https://github.com/naojsoft/rpckit.git
+    - git+https://github.com/naojsoft/g2client.git
+    - git+https://github.com/naojsoft/oscript.git
+    - git+https://github.com/naojsoft/integgui2.git@main

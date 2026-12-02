@@ -18,7 +18,11 @@ from .EphemPage import *
 from .TSCTrackPage import *
 from .CopyTSCTrackPage import *
 from .HandsetPage import *
-from .TerminalPage import *
+try:
+    from .TerminalPage import *
+except (ImportError, ValueError):
+    # Vte 2.91 (GTK3) is not installed; the terminal page is unavailable
+    TerminalPage = None
 from .FrameInfoPage import *
 from .LauncherPage import *
 from .ObsInfoPage import *
