@@ -176,7 +176,7 @@ class DDCommandPage(Page.CommandPage):
         """Callback when the 'Exec' button is pressed.
         """
         # Check whether we are busy executing a command here
-        if common.controller.executingP.isSet():
+        if common.controller.executingP.is_set():
             # Yep--popup an error message
             common.view.popup_error("There is already a %s task running!" % (
                 self.tm_queueName))

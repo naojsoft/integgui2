@@ -1578,7 +1578,7 @@ class IntegView(GwMain.GwMain, Widgets.Application):
         # Mark our thread id
         self.gui_thread_id = threading.get_ident()
 
-        while not self.ev_quit.isSet():
+        while not self.ev_quit.is_set():
             self.update_pending(timeout=timeout)
 
         #Gtk.main_quit()

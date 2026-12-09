@@ -65,7 +65,7 @@ class Datasrc(object):
         with self.cond:
             self.cond.wait(timeout=timeout)
 
-            if not self.newdata.isSet():
+            if not self.newdata.is_set():
                 raise TimeoutError("Timed out waiting for datum")
 
             self.newdata.clear()
