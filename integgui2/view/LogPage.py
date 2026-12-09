@@ -152,8 +152,14 @@ class LogPage(NotePage):
 
         # interval between checking for log file updates (ms)
         self.poll_interval = 500
+        self.file = None
+        # bytes after the last newline, held until the line is complete
+        self._partial = b''
 
         self.set_logsize(5000)
+        # generous estimate of a log line's length in bytes, used to find
+        # roughly the last logsize lines of a log file without reading it all
+        self.max_line_bytes = 400
 
         # add standard decorative tags
         for tag, bnch in common.log_tags:
@@ -178,17 +184,28 @@ class LogPage(NotePage):
 
     def load(self, filepath):
         self.filepath = filepath
-        self.file = open(self.filepath, 'r')
-        # Go to the end of the file
+        # Binary mode: a text-mode file cannot seek relative to its end,
+        # which used to make us read (and insert) the entire log file.
+        self.file = open(self.filepath, 'rb')
+        self.file.seek(0, 2)
+        size = self.file.tell()
+        start = 0
         if self.logsize:
-            try:
-                self.file.seek(- self.logsize, 2)
-            except:
-                pass
-            self.size = self.file.tell()
-        else:
-            self.size = 0
-        self.poll()
+            # logsize is in lines; back up far enough to cover that many
+            # lines of a typical log, then trim to logsize lines below
+            start = max(0, size - self.logsize * self.max_line_bytes)
+        self.file.seek(start)
+        data = self.file.read()
+        if start > 0:
+            # drop the partial first line
+            idx = data.find(b'\n')
+            data = data[idx + 1:] if idx >= 0 else b''
+        self.size = self.file.tell()
+        self._partial = b''
+        self.push_lines(self._complete_lines(data), max_lines=self.logsize)
+
+        # follow the file as it grows
+        GObject.timeout_add(self.poll_interval, self.poll)
 
     def close(self):
         try:
@@ -198,38 +215,94 @@ class LogPage(NotePage):
 
         super(LogPage, self).close()
 
-    def push(self, msgstr):
-        line = msgstr + '\n'
+    def _complete_lines(self, data):
+        """Return the complete lines in (data) as text, holding back any
+        trailing partial line (the writer may be part way through it)
+        until a later read completes it.
+        """
+        data = self._partial + data
+        idx = data.rfind(b'\n')
+        if idx < 0:
+            self._partial = data
+            return ''
+        self._partial = data[idx + 1:]
+        return data[:idx + 1].decode('utf-8', errors='replace')
 
+    def _rotated(self):
+        """True if the log at our path is no longer the file we have
+        open (it was rotated or recreated), or it was truncated.
+        """
+        try:
+            st = os.stat(self.filepath)
+        except OSError:
+            # rotated away and not recreated yet: keep the old file
+            return False
+        fst = os.fstat(self.file.fileno())
+        return ((st.st_ino, st.st_dev) != (fst.st_ino, fst.st_dev) or
+                st.st_size < self.size)
+
+    def _get_tags(self, line):
         # set tags according to content of message
         for (regex, tags) in self.regexes:
-            if regex.match(msgstr):
-                self.append(line, tags)
-                return
+            if regex.match(line):
+                return tags
+        return []
 
-        self.append(line, [])
+    def push(self, msgstr):
+        self.append(msgstr + '\n', self._get_tags(msgstr))
+
+    def push_lines(self, data, max_lines=0):
+        """Append the lines in (data), coloring each by the regexes.
+
+        Consecutive lines that get the same tags are inserted with a
+        single insert, so a large chunk of log costs a handful of widget
+        updates rather than one (plus a cull and a scroll) per line.
+        """
+        lines = data.split('\n')
+        if len(lines) > 0 and lines[-1] == '':
+            # trailing newline: no partial line after it
+            lines.pop()
+        if max_lines:
+            lines = lines[-max_lines:]
+
+        with self.lock:
+            run, run_tags = [], None
+            for line in lines:
+                tags = self._get_tags(line)
+                if run and tags != run_tags:
+                    self.append(''.join(run), run_tags)
+                    run = []
+                run_tags = tags
+                run.append(line + '\n')
+            if run:
+                self.append(''.join(run), run_tags)
 
 
     def poll(self):
         if self.closed:
             return
 
-        #self.tw.scroll_mark_onscreen(self.mark)
-
-        #if os.path.getsize(self.filepath) > self.size:
         try:
             data = self.file.read()
             self.size = self.size + len(data)
-
             if len(data) > 0:
-                with self.lock:
-                    for line in data.split('\n'):
-                        self.push(line)
+                self.push_lines(self._complete_lines(data))
+
+            if self._rotated():
+                # finish with the old file above, then start on the new
+                # one from its beginning
+                self.file.close()
+                self.file = open(self.filepath, 'rb')
+                self.size = 0
+                self._partial = b''
 
         except IOError as e:
-            pass
+            common.view.logger.debug("error polling log '%s': %s" % (
+                self.filepath, str(e)))
 
         GObject.timeout_add(self.poll_interval, self.poll)
+        # one-shot: we just scheduled the next poll ourselves
+        return False
 
 
 ## class TailPage(LogPage):
@@ -273,9 +346,8 @@ class MonLogPage(LogPage):
         data = logdict['msgstr']
 
         if len(data) > 0:
-            with self.lock:
-                for line in data.split('\n'):
-                    if len(line) > 0:
-                        self.push(line)
+            # (skip empty lines, as before)
+            self.push_lines('\n'.join(line for line in data.split('\n')
+                                       if len(line) > 0))
 
 #END
