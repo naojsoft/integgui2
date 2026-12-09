@@ -123,8 +123,12 @@ class LogPage(NotePage):
     def __init__(self, frame, name, title):
         super().__init__(frame, name, title)
 
-        # interval between checking for log file updates (ms)
-        self.poll_interval = 500
+        # interval between checking for log file updates (sec)
+        self.poll_interval = 0.5
+        self.poll_timer = None
+        self.file = None
+        # bytes after the last newline, held until the line is complete
+        self._partial = b''
 
         self.set_logsize(5000)
         # generous estimate of a log line's length in bytes, used to find
@@ -170,16 +174,54 @@ class LogPage(NotePage):
             idx = data.find(b'\n')
             data = data[idx + 1:] if idx >= 0 else b''
         self.size = self.file.tell()
-        self.push_lines(data.decode('utf-8', errors='replace'),
-                        max_lines=self.logsize)
+        self._partial = b''
+        self.push_lines(self._complete_lines(data), max_lines=self.logsize)
+
+        # follow the file as it grows
+        if self.poll_timer is None:
+            self.poll_timer = common.view.make_timer()
+            self.poll_timer.add_callback('expired', lambda t: self.poll())
+        self.poll_timer.start(self.poll_interval)
 
     def close(self):
+        if self.poll_timer is not None:
+            try:
+                self.poll_timer.stop()
+            except Exception:
+                pass
+            self.poll_timer = None
         try:
             self.file.close()
         except BaseException:
             pass
 
         super().close()
+
+    def _complete_lines(self, data):
+        """Return the complete lines in (data) as text, holding back any
+        trailing partial line (the writer may be part way through it)
+        until a later read completes it.
+        """
+        data = self._partial + data
+        idx = data.rfind(b'\n')
+        if idx < 0:
+            self._partial = data
+            return ''
+        self._partial = data[idx + 1:]
+        return data[:idx + 1].decode('utf-8', errors='replace')
+
+    def _rotated(self):
+        """True if the log at our path is no longer the file we have
+        open (it was rotated or recreated), or it was truncated.
+        """
+        try:
+            st = os.stat(self.filepath)
+        except OSError:
+            # rotated away and not recreated yet: keep the old file
+            return False
+        fst = os.fstat(self.file.fileno())
+        return ((st.st_ino, st.st_dev) != (fst.st_ino, fst.st_dev) or
+                st.st_size < self.size)
 
     def _get_tags(self, line):
         # set tags according to content of message
@@ -224,14 +266,23 @@ class LogPage(NotePage):
         try:
             data = self.file.read()
             self.size = self.size + len(data)
-
             if len(data) > 0:
-                self.push_lines(data.decode('utf-8', errors='replace'))
+                self.push_lines(self._complete_lines(data))
 
-        except IOError:
-            pass
+            if self._rotated():
+                # finish with the old file above, then start on the new
+                # one from its beginning
+                self.file.close()
+                self.file = open(self.filepath, 'rb')
+                self.size = 0
+                self._partial = b''
 
-        #GObject.timeout_add(self.poll_interval, self.poll)
+        except IOError as e:
+            common.view.logger.debug("error polling log '%s': %s" % (
+                self.filepath, str(e)))
+
+        if not self.closed and self.poll_timer is not None:
+            self.poll_timer.start(self.poll_interval)
 
 
 class MonLogPage(LogPage):
