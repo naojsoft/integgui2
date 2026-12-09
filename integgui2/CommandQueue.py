@@ -50,7 +50,7 @@ class CommandQueue:
             self.mark_status(self.queue, 'queued')
 
     def enabledP(self):
-        return self.flag.isSet()
+        return self.flag.is_set()
 
     def enable(self):
         return self.flag.set()
